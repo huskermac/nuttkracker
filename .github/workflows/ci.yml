@@ -22,7 +22,7 @@ jobs:
       # The app role's password is derived from this, exactly as in production.
       DATABASE_URL: postgres://postgres:postgres@localhost:5432/nuttkracker
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
           node-version: 22
