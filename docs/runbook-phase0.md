@@ -1,0 +1,120 @@
+# Phase 0 runbook: accounts, hosting and SMS registration
+
+Steps that need Steve's accounts, in order. Each says what it does and why.
+Claude can drive any browser step in the Claude desktop app while you watch,
+or you can click through yourself.
+
+Status: GitHub repo ✅ · Clerk development app ✅ (invite-only, 2FA required) · everything below ⏳
+
+---
+
+## 1. Porkbun: email forwarding for support@nuttkracker.com (5 min, free)
+
+**Why:** the Privacy, Terms and SMS pages list support@nuttkracker.com as the
+contact. Carriers check that it is real during SMS review.
+
+1. Porkbun → Domain Management → nuttkracker.com → **Email** → Email Forwarding.
+2. Forward `support@nuttkracker.com` to your personal inbox.
+
+## 2. Railway: project, database, services (20 min, about $5–10/month)
+
+**Why:** hosts the web app, the worker and Postgres in one place, with separate
+staging and production copies so changes are tried before they reach real data.
+
+1. New Project → **Deploy from GitHub repo** → `huskermac/nuttkracker`. Rename the service `web`.
+   - Settings → Config-as-code → Railway Config File: `/railway/web.json`.
+2. In the same project: **+ New → Database → PostgreSQL**. Keep the name `Postgres`.
+   - Backups tab → **Enable PITR** (point-in-time recovery: restore to any moment in the last ~4 weeks).
+3. **+ New → GitHub Repo** → same repo again, rename it `worker`.
+   - Config file: `/railway/worker.json`.
+   - No public domain for the worker.
+4. Variables (set on both `web` and `worker`). These are Railway references, so they stay in Railway rather than Infisical:
+   ```
+   DATABASE_URL     = ${{Postgres.DATABASE_URL}}
+   APP_DATABASE_URL = postgresql://nuttkracker_app:${{APP_DB_PASSWORD}}@${{Postgres.PGHOST}}:${{Postgres.PGPORT}}/${{Postgres.PGDATABASE}}
+   ```
+   `APP_DB_PASSWORD` and every other secret come from Infisical (step 3).
+5. Environments: project settings → **Environments → New → Duplicate production** as `staging`.
+   Staging gets its own database, so test data never touches real data.
+6. `web` → Settings → Networking → **Generate Domain** (temporary `*.up.railway.app` address for testing).
+
+## 3. Infisical: secrets (15 min, free tier)
+
+**Why:** one place to store and rotate keys. Infisical pushes them into Railway,
+so no secret is ever typed into code or the repository.
+
+1. Sign up at infisical.com → New Project `nuttkracker`, with environments `staging` and `prod`.
+2. Add secrets in each environment:
+   | Name | Value |
+   | --- | --- |
+   | `APP_DB_PASSWORD` | 32+ random letters/digits (Claude can generate; must be URL-safe) |
+   | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY` | from Clerk (Claude supplies) |
+   | `NEXT_PUBLIC_CLERK_SIGN_IN_URL` / `_SIGN_UP_URL` | `/sign-in` / `/sign-up` |
+   | `OWNER_EMAIL` | the email you will sign in with |
+   | `HOUSEHOLD_TIME_ZONE` | e.g. `America/Chicago` |
+   | `NEXT_PUBLIC_SITE_URL` | `https://nuttkracker.com` (prod), Railway staging URL (staging) |
+   | `NEXT_PUBLIC_OPERATOR_NAME` | your legal name as registered with Twilio |
+   | `SMS_PROVIDER`, `EMAIL_PROVIDER` | `console` until Phase 1 |
+3. Railway → Account Settings → Tokens → create a token for Infisical.
+4. Infisical → Integrations → **App Connections → Railway** (paste the token), then
+   **Secret Syncs → Add Sync → Railway**: source `prod` → Railway project, `production` environment, service `web`;
+   repeat for `worker`, and for `staging`.
+   - **Initial sync behavior: "Import Secrets (Prioritize Infisical)"**, never "Overwrite Destination",
+     which would delete the Railway-only `DATABASE_URL` and `APP_DATABASE_URL`.
+   - Turn on auto-sync.
+
+## 4. Sentry: error alerts (10 min, free tier)
+
+**Why:** you hear about a failure (a reminder that didn't send) before you miss a bill.
+Sign up, create a Next.js project named `nuttkracker`, and give Claude the DSN. Claude adds the SDK.
+
+## 5. Point nuttkracker.com at Railway (Porkbun DNS, 10 min)
+
+**Why:** the app, its Privacy/Terms pages and sign-in must live on the real domain before SMS review.
+
+1. Railway `web` (production) → Networking → **Custom Domain** → `nuttkracker.com`, then `www.nuttkracker.com`.
+   Railway shows a target host for each.
+2. Porkbun DNS: `ALIAS` record for the bare domain → Railway's target; `CNAME` for `www` → Railway's target.
+   Remove Porkbun's default parking records for the same names.
+3. Wait for Railway to show the certificate as issued (minutes to an hour).
+
+## 6. Clerk production instance (15 min)
+
+**Why:** the development instance shows a "development mode" banner and is not meant for real data.
+Production needs DNS records so sign-in runs on your domain.
+
+1. Claude creates the production instance for `nuttkracker.com` and copies the
+   invite-only and two-factor settings across.
+2. Clerk lists ~5 CNAME records (clerk., accounts., email DNS). Add them in Porkbun.
+3. Claude puts the production keys into Infisical `prod`.
+4. Claude sends your invitation; you sign up, set up a passkey or authenticator app.
+   Your first sign-in creates the household. Then invite your wife from Settings.
+
+**Phase 0 gate:** both of you sign in on phone and desktop and see the empty household.
+
+## 7. Twilio Sole Proprietor registration (30 min of forms, ~$20 one-time, up to 5 business days)
+
+**Why:** US carriers block automated texts from unregistered numbers. Do this only
+after steps 1 and 5, because reviewers open the website and the SMS page.
+
+1. Sign up at twilio.com, upgrade from trial (add payment).
+2. Messaging → Regulatory compliance → **A2P 10DLC → Sole Proprietor**.
+3. Brand: your legal name, address, personal mobile (Twilio texts a code; answer within 24 hours).
+   Brand name: **NuttKracker**. Website: **https://nuttkracker.com**.
+4. Campaign (copy exactly):
+   - Use case: **Sole Proprietor** (account notifications).
+   - Description: *"NuttKracker is a private household bill tracker. It sends due-date reminders for
+     the household's own bills and notes between the two household members. Recipients are the
+     household members only, who opt in on the app's Settings page."*
+   - Sample message 1: `NuttKracker: Chase Visa ...1234, $85.00 is due Jan 12. Mark it paid at nuttkracker.com/app. Reply STOP to opt out.`
+   - Sample message 2: `NuttKracker: Note from Steve: "Escrow changed on the mortgage, check the new amount." Reply STOP to opt out.`
+   - Opt-in description: *"Household members sign in to the private app and opt in on the Settings page by
+     entering their mobile number and checking an unchecked consent box. The consent text and program
+     details are published at https://nuttkracker.com/sms. Privacy policy: https://nuttkracker.com/privacy.
+     Terms: https://nuttkracker.com/terms."*
+   - Opt-in keywords: START. Opt-out: STOP. Help: HELP.
+   - Help message: `NuttKracker: bill reminders for your household. Email support@nuttkracker.com. Msg & data rates may apply. Reply STOP to cancel.`
+   - Opt-out message: `NuttKracker: you are unsubscribed and will receive no more texts. Reply START to resubscribe.`
+   - Message contents: no links to third parties, no phone numbers, no age-gated content.
+5. Buy one local 10-digit number; Twilio attaches it to the campaign once approved.
+6. Give Claude the Account SID, an API key, and the Messaging Service SID (they go into Infisical).
