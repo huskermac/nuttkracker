@@ -1,5 +1,7 @@
 version: 2
 updates:
+  # Weekly security and bug-fix updates. Major versions (breaking changes) are
+  # upgraded deliberately rather than by bot, so they are ignored here.
   - package-ecosystem: npm
     directory: /
     schedule:
@@ -7,6 +9,9 @@ updates:
     groups:
       minor-and-patch:
         update-types: [minor, patch]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule:

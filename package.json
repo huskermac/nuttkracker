@@ -11,7 +11,7 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx scripts/migrate.ts",
     "lint": "eslint",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "build:node": "esbuild src/worker/index.ts scripts/migrate.ts --bundle --platform=node --target=node22 --packages=external --outdir=dist --entry-names=[name]"
   },
