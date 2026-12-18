@@ -10,15 +10,14 @@ import "dotenv/config";
 import { Client } from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
+import { appRolePassword } from "../src/db/app-url";
 
 async function main() {
   const ownerUrl = process.env.DATABASE_URL;
-  const appPassword = process.env.APP_DB_PASSWORD;
   if (!ownerUrl) throw new Error("DATABASE_URL is required");
-  if (!appPassword || appPassword.length < 24) {
-    throw new Error(
-      "APP_DB_PASSWORD is required and must be at least 24 characters",
-    );
+  const appPassword = appRolePassword();
+  if (appPassword.length < 24) {
+    throw new Error("APP_DB_PASSWORD must be at least 24 characters");
   }
 
   const client = new Client({ connectionString: ownerUrl });
@@ -26,6 +25,7 @@ async function main() {
   try {
     await migrate(drizzle(client), { migrationsFolder: "./drizzle" });
     // Password is set here rather than in a migration so it never lands in git.
+    // It is derived from DATABASE_URL unless APP_DB_PASSWORD overrides it (see src/db/app-url.ts).
     const quoted = await client.query("SELECT quote_literal($1) AS pw", [
       appPassword,
     ]);

@@ -31,7 +31,9 @@ This README covers how the code is organised and how to run it.
 ### Two database connections
 
 - `DATABASE_URL`: the owner. Used only to run migrations and by the job queue.
-- `APP_DATABASE_URL`: the restricted `nuttkracker_app` role. Used for all household data.
+- The restricted `nuttkracker_app` role, used for all household data. Its password
+  is derived from `DATABASE_URL` (`src/db/app-url.ts`), so there is no extra secret
+  to store or rotate; each deploy's migration step keeps it in sync.
 
 ## Local development
 
@@ -48,12 +50,17 @@ npm run dev:worker        # background worker
 
 ## Deployment (Railway)
 
-Two services from this repo, plus Railway Postgres:
+Two services from this repo, plus Railway Postgres (all in US East):
 
-- **web**: config file `/railway/web.json`. Runs migrations as a pre-deploy step,
-  so a failed migration stops the deploy and the old version keeps serving.
-  Health check at `/api/health`.
-- **worker**: config file `/railway/worker.json`.
+| Service | Build | Pre-deploy | Start | Health check |
+| --- | --- | --- | --- | --- |
+| web | `npm run build` | `node dist/migrate.js` | `npm run start` | `/api/health` |
+| worker | `npm run build:node` | none | `npm run start:worker` | none |
+
+The pre-deploy migration means a failed migration stops the deploy and the old
+version keeps serving. These settings live in the Railway dashboard for now;
+Railway's older `railway.json` files are deprecated and closed to new services,
+and moving them into Railway's Infrastructure-as-Code file is a later step.
 
 Secrets live in Infisical and sync into Railway. See `docs/runbook-phase0.md`.
 

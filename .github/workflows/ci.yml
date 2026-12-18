@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:16
+        image: postgres:18
         env:
           POSTGRES_PASSWORD: postgres
           POSTGRES_DB: nuttkracker
@@ -19,9 +19,8 @@ jobs:
           --health-cmd "pg_isready -U postgres"
           --health-interval 5s --health-timeout 5s --health-retries 10
     env:
+      # The app role's password is derived from this, exactly as in production.
       DATABASE_URL: postgres://postgres:postgres@localhost:5432/nuttkracker
-      APP_DB_PASSWORD: ci-only-password-0123456789abcdef
-      APP_DATABASE_URL: postgres://nuttkracker_app:ci-only-password-0123456789abcdef@localhost:5432/nuttkracker
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

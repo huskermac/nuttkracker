@@ -22,18 +22,18 @@ contact. Carriers check that it is real during SMS review.
 staging and production copies so changes are tried before they reach real data.
 
 1. New Project → **Deploy from GitHub repo** → `huskermac/nuttkracker`. Rename the service `web`.
-   - Settings → Config-as-code → Railway Config File: `/railway/web.json`.
+   - Settings: build, pre-deploy, start and health check as in the README's Deployment table; region US East.
 2. In the same project: **+ New → Database → PostgreSQL**. Keep the name `Postgres`.
    - Backups tab → **Enable PITR** (point-in-time recovery: restore to any moment in the last ~4 weeks).
 3. **+ New → GitHub Repo** → same repo again, rename it `worker`.
-   - Config file: `/railway/worker.json`.
+   - Settings: build `npm run build:node`, start `npm run start:worker`; region US East.
    - No public domain for the worker.
 4. Variables (set on both `web` and `worker`). These are Railway references, so they stay in Railway rather than Infisical:
    ```
    DATABASE_URL     = ${{Postgres.DATABASE_URL}}
-   APP_DATABASE_URL = postgresql://nuttkracker_app:${{APP_DB_PASSWORD}}@${{Postgres.PGHOST}}:${{Postgres.PGPORT}}/${{Postgres.PGDATABASE}}
    ```
-   `APP_DB_PASSWORD` and every other secret come from Infisical (step 3).
+   The app role's password is derived from it, so there is no separate database secret.
+   Every other secret comes from Infisical (step 3).
 5. Environments: project settings → **Environments → New → Duplicate production** as `staging`.
    Staging gets its own database, so test data never touches real data.
 6. `web` → Settings → Networking → **Generate Domain** (temporary `*.up.railway.app` address for testing).
@@ -47,7 +47,6 @@ so no secret is ever typed into code or the repository.
 2. Add secrets in each environment:
    | Name | Value |
    | --- | --- |
-   | `APP_DB_PASSWORD` | 32+ random letters/digits (Claude can generate; must be URL-safe) |
    | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY` | from Clerk (Claude supplies) |
    | `NEXT_PUBLIC_CLERK_SIGN_IN_URL` / `_SIGN_UP_URL` | `/sign-in` / `/sign-up` |
    | `OWNER_EMAIL` | the email you will sign in with |
@@ -60,7 +59,7 @@ so no secret is ever typed into code or the repository.
    **Secret Syncs → Add Sync → Railway**: source `prod` → Railway project, `production` environment, service `web`;
    repeat for `worker`, and for `staging`.
    - **Initial sync behavior: "Import Secrets (Prioritize Infisical)"**, never "Overwrite Destination",
-     which would delete the Railway-only `DATABASE_URL` and `APP_DATABASE_URL`.
+     which would delete the Railway-only `DATABASE_URL`.
    - Turn on auto-sync.
 
 ## 4. Sentry: error alerts (10 min, free tier)

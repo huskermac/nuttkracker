@@ -10,6 +10,7 @@ import { Pool } from "pg";
 import { sql } from "drizzle-orm";
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import * as schema from "./schema";
+import { appDatabaseUrl } from "./app-url";
 
 export type Db = NodePgDatabase<typeof schema>;
 export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
@@ -19,9 +20,7 @@ const globalForDb = globalThis as unknown as { appPool?: Pool; appDb?: Db };
 /** Connection pool for the restricted nuttkracker_app role (subject to row-level security). */
 export function appDb(): Db {
   if (!globalForDb.appDb) {
-    const url = process.env.APP_DATABASE_URL;
-    if (!url) throw new Error("APP_DATABASE_URL is not set");
-    globalForDb.appPool = new Pool({ connectionString: url, max: 10 });
+    globalForDb.appPool = new Pool({ connectionString: appDatabaseUrl(), max: 10 });
     globalForDb.appDb = drizzle(globalForDb.appPool, {
       schema,
       casing: "snake_case",
