@@ -13,7 +13,7 @@
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
-    "build:node": "esbuild src/worker/index.ts scripts/migrate.ts --bundle --platform=node --target=node22 --packages=external --outdir=dist --entry-names=[name]"
+    "build:node": "esbuild worker=src/worker/index.ts migrate=scripts/migrate.ts --bundle --platform=node --target=node22 --packages=external --outdir=dist"
   },
   "dependencies": {
     "@clerk/nextjs": "^7.15.3",
