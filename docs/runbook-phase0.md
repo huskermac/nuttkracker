@@ -7,7 +7,7 @@ or you can click through yourself.
 Status (2026-12-18): GitHub repo ✅ · support@ forwarding ✅ · Railway production (web, worker, Postgres, US East) ✅ ·
 Infisical production sync ✅ · Clerk development app ✅ (invite-only, 2FA required, Google and Apple on) ·
 Steve signed in on desktop ✅ · Sentry code ✅ (needs a DSN) · staging environment ✅ (web-staging-a67ad130.up.railway.app) ·
-Wait for CI on production web ✅ (needs Railway's updated GitHub permissions accepted) · Railway Pro + PITR on production Postgres ✅ (2026-12-19; WAL archive bucket in US East, daily/weekly/monthly volume snapshots) · domain DNS, Clerk production, Twilio ⏳
+Wait for CI on production web ✅ (needs Railway's updated GitHub permissions accepted) · Railway Pro + PITR on production Postgres ✅ (2026-12-19; WAL archive bucket in US East, daily/weekly/monthly volume snapshots) · nuttkracker.com live with HTTPS ✅ (2026-12-19) · Clerk production, Twilio ⏳
 
 ---
 
@@ -90,7 +90,7 @@ strings are stripped before an event leaves the server.
 
 **Why:** the app, its Privacy/Terms pages and sign-in must live on the real domain before SMS review.
 
-1. ✅ (2026-12-18) Railway `web` (production) → Networking → **Custom Domain** → `nuttkracker.com`, port 8080.
+1. ✅ (2026-12-18; DNS verified and certificate issued 2026-12-19) Railway `web` (production) → Networking → **Custom Domain** → `nuttkracker.com`, port 8080.
 2. Porkbun → Domain Management → nuttkracker.com → **DNS**. Add exactly these two records:
    | Type | Host | Answer |
    | --- | --- | --- |
