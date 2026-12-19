@@ -18,6 +18,7 @@
   "dependencies": {
     "@clerk/nextjs": "^7.15.3",
     "@sentry/nextjs": "^11.28.0",
+    "@sentry/node": "^11.28.0",
     "drizzle-orm": "^0.45.4",
     "next": "16.5.3",
     "pg": "^8.23.1",

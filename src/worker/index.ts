@@ -10,7 +10,9 @@
  * scan walks households but has no bills to remind about yet (Phase 1).
  */
 import "dotenv/config";
+import * as Sentry from "@sentry/node";
 import { PgBoss } from "pg-boss";
+import { baseSentryOptions } from "@/lib/sentry-options";
 import { closeAppDb, listHouseholds } from "@/db/core";
 
 const QUEUES = {
@@ -18,13 +20,31 @@ const QUEUES = {
   heartbeat: "heartbeat",
 } as const;
 
+// Error reporting; a no-op until NEXT_PUBLIC_SENTRY_DSN is set.
+Sentry.init(baseSentryOptions);
+
+/** Runs a job handler and reports any failure to Sentry before pg-boss retries it. */
+function reported<T>(queue: string, handler: () => Promise<T>) {
+  return async () => {
+    try {
+      return await handler();
+    } catch (err) {
+      Sentry.captureException(err, { tags: { queue } });
+      throw err;
+    }
+  };
+}
+
 async function main() {
   const url = process.env.DATABASE_URL;
   if (!url) throw new Error("DATABASE_URL is required for the job queue");
 
   // pg-boss keeps its tables in its own "pgboss" schema, created on first start.
   const boss = new PgBoss({ connectionString: url, schema: "pgboss" });
-  boss.on("error", (err) => console.error("[worker] pg-boss error", err));
+  boss.on("error", (err) => {
+    console.error("[worker] pg-boss error", err);
+    Sentry.captureException(err, { tags: { source: "pg-boss" } });
+  });
   await boss.start();
 
   await boss.createQueue(`${QUEUES.reminderScan}-dlq`);
@@ -41,17 +61,33 @@ async function main() {
   await boss.schedule(QUEUES.reminderScan, "*/15 * * * *", null, { tz: "UTC" });
   await boss.schedule(QUEUES.heartbeat, "0 * * * *", null, { tz: "UTC" });
 
-  await boss.work(QUEUES.reminderScan, async () => {
+  await boss.work(QUEUES.reminderScan, reported(QUEUES.reminderScan, async () => {
     const households = await listHouseholds();
     // Phase 1: for each household, inside withHousehold(), find unpaid bills at
     // a reminder offset, write notification rows (deduped), then send them.
     console.log(
       `[worker] reminder-scan: ${households.length} household(s), nothing to send yet`,
     );
-  });
+  }));
 
+  // The heartbeat doubles as a Sentry cron monitor: if the worker or its
+  // schedule stops, Sentry notices the missed check-in and sends an alert.
   await boss.work(QUEUES.heartbeat, async () => {
-    console.log(`[worker] heartbeat ${new Date().toISOString()}`);
+    await Sentry.withMonitor(
+      "worker-heartbeat",
+      async () => {
+        await listHouseholds(); // proves the database is reachable as the app role
+        console.log(`[worker] heartbeat ${new Date().toISOString()}`);
+      },
+      {
+        schedule: { type: "crontab", value: "0 * * * *" },
+        timezone: "UTC",
+        checkinMargin: 10,
+        maxRuntime: 5,
+        failureIssueThreshold: 2,
+        recoveryThreshold: 1,
+      },
+    );
   });
 
   console.log("[worker] started");
@@ -60,6 +96,7 @@ async function main() {
     console.log(`[worker] ${signal} received, finishing active jobs`);
     await boss.stop({ graceful: true, timeout: 20_000 });
     await closeAppDb();
+    await Sentry.close(2_000);
     process.exit(0);
   };
   process.on("SIGTERM", () => void shutdown("SIGTERM"));
@@ -68,5 +105,6 @@ async function main() {
 
 main().catch((err) => {
   console.error("[worker] failed to start", err);
-  process.exit(1);
+  Sentry.captureException(err);
+  void Sentry.close(2_000).finally(() => process.exit(1));
 });
