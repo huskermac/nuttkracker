@@ -7,7 +7,7 @@ or you can click through yourself.
 Status (2026-12-18): GitHub repo ✅ · support@ forwarding ✅ · Railway production (web, worker, Postgres, US East) ✅ ·
 Infisical production sync ✅ · Clerk development app ✅ (invite-only, 2FA required, Google and Apple on) ·
 Steve signed in on desktop ✅ · Sentry code ✅ (needs a DSN) · staging environment ✅ (web-staging-a67ad130.up.railway.app) ·
-Wait for CI on production web ✅ (needs Railway's updated GitHub permissions accepted) · domain DNS, PITR, Clerk production, Twilio ⏳
+Wait for CI on production web ✅ (needs Railway's updated GitHub permissions accepted) · Railway Pro + PITR on production Postgres ✅ (2026-12-19; WAL archive bucket in US East, daily/weekly/monthly volume snapshots) · domain DNS, Clerk production, Twilio ⏳
 
 ---
 
@@ -156,3 +156,11 @@ after steps 1 and 5, because reviewers open the website and the SMS page.
    - Message contents: no links to third parties, no phone numbers, no age-gated content.
 5. Buy one local 10-digit number; Twilio attaches it to the campaign once approved.
 6. Give Claude the Account SID, an API key, and the Messaging Service SID (they go into Infisical).
+
+## Restoring the database (point-in-time recovery)
+
+Railway Postgres (production) → **Backups** → Point-in-time recovery → pick the moment → **Restore to this moment**.
+Railway restores into a **new** Postgres service and leaves the current one running, so a restore can be
+checked before anything switches over. To switch: point `DATABASE_URL` on `web` and `worker` at the new
+service, then redeploy. The migrate step re-derives the app role's password from the new `DATABASE_URL`.
+Practise this once on staging before relying on it.
