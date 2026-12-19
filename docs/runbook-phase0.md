@@ -4,7 +4,9 @@ Steps that need Steve's accounts, in order. Each says what it does and why.
 Claude can drive any browser step in the Claude desktop app while you watch,
 or you can click through yourself.
 
-Status: GitHub repo ✅ · Clerk development app ✅ (invite-only, 2FA required) · everything below ⏳
+Status (2026-12-18): GitHub repo ✅ · support@ forwarding ✅ · Railway production (web, worker, Postgres, US East) ✅ ·
+Infisical production sync ✅ · Clerk development app ✅ (invite-only, 2FA required, Google and Apple on) ·
+Steve signed in on desktop ✅ · Sentry code ✅ (needs a DSN) · PITR, staging, domain, Clerk production, Twilio ⏳
 
 ---
 
@@ -54,18 +56,34 @@ so no secret is ever typed into code or the repository.
    | `NEXT_PUBLIC_SITE_URL` | `https://nuttkracker.com` (prod), Railway staging URL (staging) |
    | `NEXT_PUBLIC_OPERATOR_NAME` | your legal name as registered with Twilio |
    | `SMS_PROVIDER`, `EMAIL_PROVIDER` | `console` until Phase 1 |
-3. Railway → Account Settings → Tokens → create a token for Infisical.
-4. Infisical → Integrations → **App Connections → Railway** (paste the token), then
-   **Secret Syncs → Add Sync → Railway**: source `prod` → Railway project, `production` environment, service `web`;
-   repeat for `worker`, and for `staging`.
-   - **Initial sync behavior: "Import Secrets (Prioritize Infisical)"**, never "Overwrite Destination",
-     which would delete the Railway-only `DATABASE_URL`.
-   - Turn on auto-sync.
+3. Railway → project → Settings → **Tokens** → create a **project token** for the environment
+   (production: `infisical-sync`). Not an account or workspace token: Infisical's "Project Token"
+   connection only accepts project tokens, and a project token can touch only this one project.
+4. Infisical → Integrations → **App Connections → Railway**, method **Project Token**, paste it.
+5. **Secret Syncs → Add Sync → Railway**: source `Production`, path `/` → project NuttKracker,
+   environment `production`, service `web`. Done 2026-12-18 as `railway-nuttkracker-prod`.
+   - Initial sync behavior: **Overwrite Railway**, with **Prevent secret deletion ON**. Infisical's
+     values win for keys it holds, and it never deletes keys it doesn't know, so Railway-only values
+     such as `DATABASE_URL=${{Postgres.DATABASE_URL}}` survive (checked after the first sync).
+   - Auto-sync ON. Each change makes Railway redeploy `web` automatically (about 2 minutes).
+   - Repeat for `staging` with its own project token. The worker needs no Infisical secrets today.
 
 ## 4. Sentry: error alerts (10 min, free tier)
 
 **Why:** you hear about a failure (a reminder that didn't send) before you miss a bill.
-Sign up, create a Next.js project named `nuttkracker`, and give Claude the DSN. Claude adds the SDK.
+The SDK is already in the code and switches on when the DSN is set.
+
+1. Sign up at sentry.io (free Developer plan), create a **Next.js** project named `nuttkracker`.
+2. Copy the project's **DSN** (Settings → Client Keys). It is public by design, not a secret.
+3. Infisical `Production` (and later `Staging`): add `NEXT_PUBLIC_SENTRY_DSN` = the DSN.
+   Railway redeploys. Also add it to the Railway `worker` service's variables.
+4. Optional, for readable stack traces: create an org auth token (scope: source map upload) and add
+   `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT` to Infisical. The token is a secret.
+5. After the first worker heartbeat (top of the hour), Sentry → Crons shows `worker-heartbeat`.
+   If the worker stops, Sentry emails you after two missed check-ins.
+
+Privacy: no personal data is sent, session replay is off, and request bodies, cookies and query
+strings are stripped before an event leaves the server.
 
 ## 5. Point nuttkracker.com at Railway (Porkbun DNS, 10 min)
 
@@ -83,11 +101,25 @@ Sign up, create a Next.js project named `nuttkracker`, and give Claude the DSN. 
 Production needs DNS records so sign-in runs on your domain.
 
 1. Claude creates the production instance for `nuttkracker.com` and copies the
-   invite-only and two-factor settings across.
+   invite-only, two-factor, Google and Apple settings across.
+   - **Google** (free): Google Cloud console → new project `NuttKracker` → OAuth consent screen
+     (External, app name NuttKracker, support email, nuttkracker.com links to /privacy and /terms) →
+     Credentials → OAuth client (Web). Clerk shows the redirect URI to paste. Steve pastes the client
+     ID and secret into Clerk's Google settings.
+   - **Apple** (needs the Apple Developer Program, $99/year): Certificates, IDs & Profiles → an App ID
+     with Sign in with Apple → a **Services ID** (e.g. `com.nuttkracker.web`) with the domain and the
+     return URL Clerk shows → a **Key** with Sign in with Apple. Steve enters the Services ID,
+     Team ID, Key ID and the key file's contents in Clerk's Apple settings.
 2. Clerk lists ~5 CNAME records (clerk., accounts., email DNS). Add them in Porkbun.
 3. Claude puts the production keys into Infisical `prod`.
-4. Claude sends your invitation; you sign up, set up a passkey or authenticator app.
-   Your first sign-in creates the household. Then invite your wife from Settings.
+4. **First user:** the instance is invite-only, so even the owner needs an invitation. Clerk
+   dashboard → Users → Invitations → Invite → the `OWNER_EMAIL` address. Open the email link and
+   sign up (Google works from that page). Clerk then requires an authenticator app.
+   Your first sign-in creates the household. Without an invitation, Google or Apple sign-in fails
+   at the last step with no clear message (seen 2026-12-18 in the development instance).
+5. Invite your wife from NuttKracker → Settings. She should **open the emailed invitation first**.
+   If she uses Apple with "Hide My Email", Apple gives a relay address that won't match the invitation.
+   Signing up from the invitation link, then connecting Apple or Google from her profile, avoids that.
 
 **Phase 0 gate:** both of you sign in on phone and desktop and see the empty household.
 
