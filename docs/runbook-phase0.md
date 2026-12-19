@@ -6,7 +6,8 @@ or you can click through yourself.
 
 Status (2026-12-18): GitHub repo ✅ · support@ forwarding ✅ · Railway production (web, worker, Postgres, US East) ✅ ·
 Infisical production sync ✅ · Clerk development app ✅ (invite-only, 2FA required, Google and Apple on) ·
-Steve signed in on desktop ✅ · Sentry code ✅ (needs a DSN) · PITR, staging, domain, Clerk production, Twilio ⏳
+Steve signed in on desktop ✅ · Sentry code ✅ (needs a DSN) · staging environment ✅ (web-staging-a67ad130.up.railway.app) ·
+Wait for CI on production web ✅ (needs Railway's updated GitHub permissions accepted) · domain DNS, PITR, Clerk production, Twilio ⏳
 
 ---
 
@@ -89,10 +90,16 @@ strings are stripped before an event leaves the server.
 
 **Why:** the app, its Privacy/Terms pages and sign-in must live on the real domain before SMS review.
 
-1. Railway `web` (production) → Networking → **Custom Domain** → `nuttkracker.com`, then `www.nuttkracker.com`.
-   Railway shows a target host for each.
-2. Porkbun DNS: `ALIAS` record for the bare domain → Railway's target; `CNAME` for `www` → Railway's target.
-   Remove Porkbun's default parking records for the same names.
+1. ✅ (2026-12-18) Railway `web` (production) → Networking → **Custom Domain** → `nuttkracker.com`, port 8080.
+2. Porkbun → Domain Management → nuttkracker.com → **DNS**. Add exactly these two records:
+   | Type | Host | Answer |
+   | --- | --- | --- |
+   | `ALIAS` | *(blank, the bare domain)* | `s9iq117y.up.railway.app` |
+   | `TXT` | `_railway-verify` | `railway-verify=cb927e7d102ea0005e0e2fbdf51867465e550a0e53ebaa13545c673f80aef2be` |
+   Railway asks for a CNAME at `@`; a CNAME isn't allowed on a bare domain, so Porkbun's `ALIAS` type does the same job.
+   Delete Porkbun's default parking `ALIAS`/`CNAME`/`A` records for the bare domain and `*` if present.
+   **Leave the `MX` and email-forwarding `TXT` records alone**: they deliver support@nuttkracker.com.
+   (`www` can be added later the same way.)
 3. Wait for Railway to show the certificate as issued (minutes to an hour).
 
 ## 6. Clerk production instance (15 min)
